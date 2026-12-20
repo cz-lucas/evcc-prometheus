@@ -53,6 +53,9 @@ All metrics are gauges. Every series includes `source_id` and its entity ID labe
 | Metric | Entity label | Meaning |
 | --- | --- | --- |
 | `evcc_home_power_watts` | None | House power consumption, W |
+| `evcc_tariff_grid` | None | Current grid electricity price per kWh in the configured currency |
+| `evcc_tariff_feed_in` | None | Current grid feed-in price per kWh in the configured currency |
+| `evcc_tariff_co2` | None | Current grid CO2 intensity, gCO2/kWh |
 | `evcc_battery_soc` | `id` | Battery state of charge, percent |
 | `evcc_battery_power_watts` | `id` | Battery power, W |
 | `evcc_battery_energy_kwh` | `id` | Battery energy, kWh |
@@ -79,7 +82,6 @@ EVCC list updates replace that entity category: entities omitted frrom the new l
 
 ## TODO / Not yet implemented
 
-- Add metrics like CO2 and electricity price
 - Add support for heatpumps
 - Write E2E test with real EVCC instance in demo mode (maybe)
 - Extend README (In progress)

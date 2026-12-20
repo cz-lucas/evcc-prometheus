@@ -11,6 +11,7 @@ func TestMetricsCollectorExportsRoundedMetricsAndRemovesReplacedEntities(t *test
 	store := NewStateStore()
 	store.Apply(StateUpdate{
 		HomePower: Field[float64]{Value: 1842.4, Set: true},
+		TariffGrid: Field[float64]{Value: 0.324564, Set: true}, TariffFeedIn: Field[float64]{Value: 0.08216, Set: true}, TariffCo2: Field[float64]{Value: 252.46, Set: true},
 		Batteries: map[string]BatteryState{"home": {SOC: Field[float64]{Value: 72.56, Set: true}, Power: Field[float64]{Value: -650.4, Set: true}, Energy: Field[float64]{Value: 8.765, Set: true}}}, ReplaceBattery: true,
 		PVSystems: map[string]PVState{
 			"roof": {Power: Field[float64]{Value: 1250.6, Set: true}, Energy: Field[float64]{Value: 2.345, Set: true}},
@@ -48,6 +49,7 @@ func TestMetricsCollectorExportsRoundedMetricsAndRemovesReplacedEntities(t *test
 		want float64
 	}{
 		"evcc_home_power_watts": {"", 1842},
+		"evcc_tariff_grid": {"", 0.32456}, "evcc_tariff_feed_in": {"", 0.08216}, "evcc_tariff_co2": {"", 252.5},
 		"evcc_battery_soc":      {"home", 72.6}, "evcc_pv_power_watts": {"roof", 1251},
 		"evcc_battery_power_watts": {"home", -650}, "evcc_battery_energy_kwh": {"home", 8.77},
 		"evcc_pv_power_watts_shed": {"shed", 350}, "evcc_pv_energy_kwh": {"roof", 2.35},

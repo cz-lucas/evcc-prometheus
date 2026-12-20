@@ -44,6 +44,9 @@ type ChargePointState struct {
 
 type StateUpdate struct {
 	HomePower          Field[float64]
+	TariffGrid         Field[float64]
+	TariffFeedIn       Field[float64]
+	TariffCo2          Field[float64]
 	Batteries          map[string]BatteryState
 	ReplaceBattery     bool
 	PVSystems          map[string]PVState
@@ -58,6 +61,9 @@ type StateUpdate struct {
 
 type Snapshot struct {
 	HomePower    Field[float64]
+	TariffGrid   Field[float64]
+	TariffFeedIn Field[float64]
+	TariffCo2    Field[float64]
 	Batteries    map[string]BatteryState
 	PVSystems    map[string]PVState
 	Consumers    map[string]ConsumerState
@@ -70,6 +76,9 @@ type StateReader interface{ Snapshot() Snapshot }
 type StateStore struct {
 	mu           sync.RWMutex
 	homePower    Field[float64]
+	tariffGrid   Field[float64]
+	tariffFeedIn Field[float64]
+	tariffCo2    Field[float64]
 	batteries    map[string]BatteryState
 	pvSystems    map[string]PVState
 	consumers    map[string]ConsumerState
@@ -91,6 +100,9 @@ func (s *StateStore) Apply(update StateUpdate) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.homePower = mergeField(s.homePower, update.HomePower)
+	s.tariffGrid = mergeField(s.tariffGrid, update.TariffGrid)
+	s.tariffFeedIn = mergeField(s.tariffFeedIn, update.TariffFeedIn)
+	s.tariffCo2 = mergeField(s.tariffCo2, update.TariffCo2)
 	if update.ReplaceBattery {
 		s.batteries = reconcile(s.batteries, update.Batteries, mergeBattery)
 	} else {
@@ -123,6 +135,7 @@ func (s *StateStore) Snapshot() Snapshot {
 	defer s.mu.RUnlock()
 	snapshot := Snapshot{
 		HomePower: s.homePower,
+		TariffGrid: s.tariffGrid, TariffFeedIn: s.tariffFeedIn, TariffCo2: s.tariffCo2,
 		Batteries: cloneMap(s.batteries), PVSystems: cloneMap(s.pvSystems),
 		Consumers: cloneMap(s.consumers), GridMeters: cloneMap(s.gridMeters),
 		ChargePoints: cloneMap(s.chargePoints),
