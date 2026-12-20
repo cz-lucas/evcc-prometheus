@@ -12,7 +12,7 @@ type MetricsCollector struct {
 	descriptors metricDescriptors
 }
 type metricDescriptors struct {
-	homePower, batterySOC, batteryPower, batteryEnergy, pvPower, pvEnergy, consumerPower, consumerEnergy *prometheus.Desc
+	homePower, tariffGrid, tariffFeedIn, tariffCo2, batterySOC, batteryPower, batteryEnergy, pvPower, pvEnergy, consumerPower, consumerEnergy *prometheus.Desc
 	gridPower, gridEnergy, gridCurrent                                                                   *prometheus.Desc
 	chargePointCharging, chargePointConnected, chargePointPower, chargePointEnergy                       *prometheus.Desc
 	vehicleSOC, vehicleRange, vehicleOdometer                                                            *prometheus.Desc
@@ -28,6 +28,9 @@ func NewMetricsCollector(state StateReader, evccURL string) *MetricsCollector {
 	}
 	return &MetricsCollector{state: state, evccURL: evccURL, descriptors: metricDescriptors{
 		homePower:            prometheus.NewDesc("evcc_home_power_watts", "House power consumption in watts.", nil, nil),
+		tariffGrid:           prometheus.NewDesc("evcc_tariff_grid", "Current grid electricity price per kilowatt-hour in the configured currency.", nil, nil),
+		tariffFeedIn:         prometheus.NewDesc("evcc_tariff_feed_in", "Current feed-in electricity price per kilowatt-hour in the configured currency.", nil, nil),
+		tariffCo2:            prometheus.NewDesc("evcc_tariff_co2", "Current grid CO2 intensity in grams per kilowatt-hour.", nil, nil),
 		batterySOC:           entity("evcc_battery_soc", "Battery state of charge in percent.", "id", "name"),
 		batteryPower:         entity("evcc_battery_power_watts", "Battery power in watts.", "id", "name"),
 		batteryEnergy:        entity("evcc_battery_energy_kwh", "Battery energy in kilowatt-hours.", "id", "name"),
@@ -62,6 +65,9 @@ func (c *MetricsCollector) Collect(ch chan<- prometheus.Metric) {
 	snapshot := c.state.Snapshot()
 	collectBool(ch, c.descriptors.evccConnected, Field[bool]{Value: appReady.Load(), Set: true}, c.evccURL)
 	collectFloat(ch, c.descriptors.homePower, snapshot.HomePower, 0)
+	collectFloat(ch, c.descriptors.tariffGrid, snapshot.TariffGrid, 5)
+	collectFloat(ch, c.descriptors.tariffFeedIn, snapshot.TariffFeedIn, 5)
+	collectFloat(ch, c.descriptors.tariffCo2, snapshot.TariffCo2, 1)
 
 	for id, value := range snapshot.Batteries {
 		collectFloat(ch, c.descriptors.batterySOC, value.SOC, 1, id, fieldString(value.Name))
@@ -104,7 +110,7 @@ func (c *MetricsCollector) Collect(ch chan<- prometheus.Metric) {
 // descriptorList returns all descriptors owned by this collector.
 func (c *MetricsCollector) descriptorList() []*prometheus.Desc {
 	d := c.descriptors
-	return []*prometheus.Desc{d.homePower, d.batterySOC, d.batteryPower, d.batteryEnergy, d.pvPower, d.pvEnergy, d.consumerPower, d.consumerEnergy, d.gridPower, d.gridEnergy, d.gridCurrent, d.chargePointCharging, d.chargePointConnected, d.chargePointPower, d.chargePointEnergy, d.vehicleSOC, d.vehicleRange, d.vehicleOdometer, d.evccConnected}
+	return []*prometheus.Desc{d.homePower, d.tariffGrid, d.tariffFeedIn, d.tariffCo2, d.batterySOC, d.batteryPower, d.batteryEnergy, d.pvPower, d.pvEnergy, d.consumerPower, d.consumerEnergy, d.gridPower, d.gridEnergy, d.gridCurrent, d.chargePointCharging, d.chargePointConnected, d.chargePointPower, d.chargePointEnergy, d.vehicleSOC, d.vehicleRange, d.vehicleOdometer, d.evccConnected}
 }
 
 // collectFloat emits a gauge when its field is present and non-null.

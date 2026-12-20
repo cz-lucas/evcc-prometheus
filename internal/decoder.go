@@ -28,6 +28,12 @@ func (d *Decoder) Decode(message string) (StateUpdate, error) {
 		switch key {
 		case "homePower":
 			update.HomePower, err = decodeValue[float64](raw)
+		case "tariffGrid":
+			update.TariffGrid, err = decodeValue[float64](raw)
+		case "tariffFeedIn":
+			update.TariffFeedIn, err = decodeValue[float64](raw)
+		case "tariffCo2":
+			update.TariffCo2, err = decodeValue[float64](raw)
 		case "battery":
 			err = decodeBatteries(raw, &update)
 		case "pv":

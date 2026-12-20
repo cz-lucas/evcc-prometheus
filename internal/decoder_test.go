@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func TestDecoderReadsHomeAndBatteryPowerEnergy(t *testing.T) {
+func TestDecoderReadsHomeTariffsAndBatteryPowerEnergy(t *testing.T) {
 	decoder, store := NewDecoder(), NewStateStore()
-	update, err := decoder.Decode(`{"homePower":1842,"battery":{"devices":[{"name":"home","title":"Home battery","soc":72,"power":-650,"energy":8.7}]}}`)
+	update, err := decoder.Decode(`{"homePower":1842,"tariffGrid":0.32456,"tariffFeedIn":0.0821,"tariffCo2":252.4,"battery":{"devices":[{"name":"home","title":"Home battery","soc":72,"power":-650,"energy":8.7}]}}`)
 	if err != nil {
 		t.Fatalf("Decode(): %v", err)
 	}
@@ -15,6 +15,15 @@ func TestDecoderReadsHomeAndBatteryPowerEnergy(t *testing.T) {
 	snapshot := store.Snapshot()
 	if got := snapshot.HomePower; !got.Set || got.Value != 1842 {
 		t.Errorf("home power = %#v, want 1842", got)
+	}
+	if got := snapshot.TariffGrid; !got.Set || got.Value != 0.32456 {
+		t.Errorf("grid tariff = %#v, want 0.32456", got)
+	}
+	if got := snapshot.TariffFeedIn; !got.Set || got.Value != 0.0821 {
+		t.Errorf("feed-in tariff = %#v, want 0.0821", got)
+	}
+	if got := snapshot.TariffCo2; !got.Set || got.Value != 252.4 {
+		t.Errorf("CO2 tariff = %#v, want 252.4", got)
 	}
 	battery := snapshot.Batteries["home"]
 	if !battery.Power.Set || battery.Power.Value != -650 {
