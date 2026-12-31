@@ -15,12 +15,12 @@ func TestNegativeSuite(t *testing.T) {
 		t.Helper()
 		f, e := newConnectedExporter(t)
 		f.Send(`{"homePower":1}`)
-		e.waitMetric("evcc_home_power_watts 1")
+		e.waitSample("evcc_home_power_watts 1")
 		for _, m := range bad {
 			f.Send(m)
 		}
 		f.Send(`{"homePower":2}`)
-		e.waitMetric("evcc_home_power_watts 2")
+		e.waitSample("evcc_home_power_watts 2")
 		e.assertAlive()
 		if c, _, _ := e.get("/ready"); c != 200 {
 			t.Fatalf("ready = %d", c)
@@ -64,13 +64,11 @@ func TestNegativeSuite(t *testing.T) {
 	t.Run("invalid message is applied atomically", func(t *testing.T) {
 		f, e := newConnectedExporter(t)
 		f.Send(`{"homePower":1}`)
-		e.waitMetric("evcc_home_power_watts 1")
+		e.waitSample("evcc_home_power_watts 1")
 		f.Send(`{"homePower":999,"tariffGrid":"bad"}`)
 		f.Send(`{"tariffCo2":7}`)
-		e.waitMetric("evcc_tariff_co2 7")
-		if strings.Contains(e.metrics(), "evcc_home_power_watts 999") {
-			t.Fatal("partially applied invalid message")
-		}
+		e.waitSample("evcc_tariff_co2 7")
+		e.waitSample("evcc_home_power_watts 1")
 		if strings.Contains(e.metrics(), "evcc_tariff_grid") {
 			t.Fatal("invalid field exported")
 		}
@@ -79,11 +77,11 @@ func TestNegativeSuite(t *testing.T) {
 	t.Run("failed list update keeps previous list", func(t *testing.T) {
 		f, e := newConnectedExporter(t)
 		f.Send(`{"pv":[{"name":"p","power":10}]}`)
-		e.waitMetric(`evcc_pv_power_watts{id="p",name=""} 10`)
+		e.waitSample(`evcc_pv_power_watts{id="p",name=""} 10`)
 		f.Send(`{"pv":[{"name":"p","power":"bad"}]}`)
 		f.Send(`{"homePower":3}`)
-		e.waitMetric("evcc_home_power_watts 3")
-		e.waitMetric(`evcc_pv_power_watts{id="p",name=""} 10`)
+		e.waitSample("evcc_home_power_watts 3")
+		e.waitSample(`evcc_pv_power_watts{id="p",name=""} 10`)
 	})
 
 	t.Run("decode failures are logged", func(t *testing.T) {
@@ -96,13 +94,13 @@ func TestNegativeSuite(t *testing.T) {
 
 	t.Run("binary frames are ignored", func(t *testing.T) {
 		f, e := newConnectedExporter(t)
-		f.SendBinary([]byte(`{"homePower":77}`))
+		f.SendBinary([]byte(`{"tariffGrid":77}`))
 		f.Send(`{"homePower":1}`)
-		e.waitMetric("evcc_home_power_watts 1")
+		e.waitSample("evcc_home_power_watts 1")
 		eventually(t, 5*time.Second, "log", func() bool {
 			return strings.Contains(e.out.String(), "unknown type")
 		})
-		if strings.Contains(e.metrics(), "evcc_home_power_watts 77") {
+		if strings.Contains(e.metrics(), "evcc_tariff_grid") {
 			t.Fatal("binary payload was processed")
 		}
 	})
@@ -117,21 +115,21 @@ func TestNegativeSuite(t *testing.T) {
 			f.Send(`{{{{`)
 		}
 		f.Send(`{"homePower":5}`)
-		e.waitMetric("evcc_home_power_watts 5")
+		e.waitSample("evcc_home_power_watts 5")
 		e.assertAlive()
 	})
 
 	t.Run("very large message", func(t *testing.T) {
 		f, e := newConnectedExporter(t)
 		f.Send(`{"homePower":1,"blob":"` + strings.Repeat("a", 5<<20) + `"}`)
-		e.waitMetric("evcc_home_power_watts 1")
+		e.waitSample("evcc_home_power_watts 1")
 	})
 
 	t.Run("numeric overflow", func(t *testing.T) {
 		f, e := newConnectedExporter(t)
 		f.Send(`{"homePower":1e999}`)
 		f.Send(`{"tariffCo2":0}`)
-		e.waitMetric("evcc_tariff_co2 0")
+		e.waitSample("evcc_tariff_co2 0")
 		e.assertAlive()
 	})
 

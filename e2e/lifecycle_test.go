@@ -32,10 +32,7 @@ func TestLifecycleSuite(t *testing.T) {
 
 	t.Run("evcc_connected gauge follows connection", func(t *testing.T) {
 		f, e := newConnectedExporter(t)
-		e.waitMetric("} 1\n")
-		if !strings.Contains(e.metrics(), `evcc_connected{url="`+f.URL()+`"} 1`) {
-			t.Fatal("expected evcc_connected 1")
-		}
+		e.waitSample(`evcc_connected{url="` + f.URL() + `"} 1`)
 	})
 
 	t.Run("go metrics enabled by default and disabled by flag", func(t *testing.T) {

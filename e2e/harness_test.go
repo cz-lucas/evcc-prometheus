@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binaryPath = filepath.Join(dir, "evcc-prometheus")
-	build := exec.Command("go", "build", "-o", binaryPath, "../cmd")
+	build := exec.Command("go", "build", "-race", "-o", binaryPath, "../cmd")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "build failed:", err)
@@ -69,11 +69,12 @@ func (f *fakeEVCC) serve(ln net.Listener) {
 	up := websocket.Upgrader{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {
+			f.mu.Unlock()
 			return
 		}
-		f.mu.Lock()
 		f.conns = append(f.conns, c)
 		f.accepted++
 		hook := f.onConn
@@ -107,10 +108,16 @@ func (f *fakeEVCC) Accepted() int {
 func (f *fakeEVCC) Send(msg string) { f.write(websocket.TextMessage, []byte(msg)) }
 
 func (f *fakeEVCC) write(typ int, data []byte) {
+	f.t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, c := range f.conns {
-		_ = c.WriteMessage(typ, data)
+		if err := c.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			f.t.Fatalf("set WebSocket write deadline: %v", err)
+		}
+		if err := c.WriteMessage(typ, data); err != nil {
+			f.t.Fatalf("write WebSocket message: %v", err)
+		}
 	}
 }
 
@@ -141,6 +148,10 @@ func (f *fakeEVCC) DropConnections() {
 // Stop shuts the server down completely (EVCC crash).
 func (f *fakeEVCC) Stop() {
 	f.DropConnections()
+	if f.ln != nil {
+		f.ln.Close()
+		f.ln = nil
+	}
 	if f.srv != nil {
 		f.srv.Close()
 		f.srv = nil
@@ -165,11 +176,12 @@ func (f *fakeEVCC) Restart() {
 
 // exporter is a running exporter process.
 type exporter struct {
-	t    *testing.T
-	cmd  *exec.Cmd
-	base string
-	out  *syncBuffer
-	done chan error
+	t      *testing.T
+	cmd    *exec.Cmd
+	base   string
+	out    *syncBuffer
+	done   chan error
+	waited chan struct{}
 }
 
 type syncBuffer struct {
@@ -202,7 +214,7 @@ func freeAddr(t *testing.T) string {
 func startExporter(t *testing.T, wsURL string, env ...string) *exporter {
 	t.Helper()
 	addr := freeAddr(t)
-	e := &exporter{t: t, base: "http://" + addr, out: &syncBuffer{}, done: make(chan error, 1)}
+	e := &exporter{t: t, base: "http://" + addr, out: &syncBuffer{}, done: make(chan error, 1), waited: make(chan struct{})}
 	e.cmd = exec.Command(binaryPath)
 	e.cmd.Env = append(os.Environ(), "EVCC_WS_URL="+wsURL, "PROMETHEUS_ADDR="+addr, "LOG_LEVEL=debug")
 	e.cmd.Env = append(e.cmd.Env, env...)
@@ -210,14 +222,28 @@ func startExporter(t *testing.T, wsURL string, env ...string) *exporter {
 	if err := e.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { e.done <- e.cmd.Wait() }()
+	go func() {
+		e.done <- e.cmd.Wait()
+		close(e.waited)
+	}()
 	t.Cleanup(func() {
-		if e.cmd.ProcessState == nil {
-			_ = e.cmd.Process.Kill()
+		select {
+		case <-e.waited:
+		default:
+			_ = e.cmd.Process.Signal(syscall.SIGTERM)
 			select {
-			case <-e.done:
+			case <-e.waited:
 			case <-time.After(5 * time.Second):
+				_ = e.cmd.Process.Kill()
+				select {
+				case <-e.waited:
+				case <-time.After(5 * time.Second):
+					t.Error("exporter did not exit after being killed")
+				}
 			}
+		}
+		if strings.Contains(e.out.String(), "WARNING: DATA RACE") {
+			t.Error("exporter reported a data race")
 		}
 		if t.Failed() {
 			t.Logf("exporter output:\n%s", e.out.String())
@@ -242,12 +268,16 @@ func (e *exporter) get(path string) (int, string, error) {
 		return 0, "", err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(b), nil
+	b, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b), err
 }
 
 func (e *exporter) metrics() string {
-	_, body, _ := e.get("/metrics")
+	e.t.Helper()
+	code, body, err := e.get("/metrics")
+	if err != nil || code != http.StatusOK {
+		e.t.Fatalf("metrics scrape failed: status %d: %v", code, err)
+	}
 	return body
 }
 
@@ -255,14 +285,32 @@ func (e *exporter) metrics() string {
 func (e *exporter) waitMetric(substr string) {
 	e.t.Helper()
 	eventually(e.t, 10*time.Second, "metric "+substr, func() bool {
-		return strings.Contains(e.metrics(), substr)
+		code, body, err := e.get("/metrics")
+		return err == nil && code == http.StatusOK && strings.Contains(body, substr)
+	})
+}
+
+func (e *exporter) waitSample(sample string) {
+	e.t.Helper()
+	eventually(e.t, 10*time.Second, "sample "+sample, func() bool {
+		code, body, err := e.get("/metrics")
+		if err != nil || code != http.StatusOK {
+			return false
+		}
+		for _, line := range strings.Split(body, "\n") {
+			if line == sample {
+				return true
+			}
+		}
+		return false
 	})
 }
 
 func (e *exporter) waitNoMetric(substr string) {
 	e.t.Helper()
 	eventually(e.t, 10*time.Second, "absence of metric "+substr, func() bool {
-		return !strings.Contains(e.metrics(), substr)
+		code, body, err := e.get("/metrics")
+		return err == nil && code == http.StatusOK && !strings.Contains(body, substr)
 	})
 }
 
