@@ -33,6 +33,7 @@ type GridState struct {
 type ChargePointState struct {
 	Name            Field[string]
 	Charging        Field[bool]
+	Heating         Field[bool]
 	Connected       Field[bool]
 	Power           Field[float64]
 	ChargedEnergy   Field[float64]
@@ -222,16 +223,21 @@ func mergeGrid(current, update GridState) GridState {
 
 // mergeChargePoint applies loadpoint fields and clears vehicle telemetry when its association changes.
 func mergeChargePoint(current, update ChargePointState) ChargePointState {
+	heating := mergeField(current.Heating, update.Heating)
+	isHeating := heating.Set && !heating.Null && heating.Value
 	// Do not attribute telemetry from a previous vehicle to a replacement or disconnected vehicle.
 	vehicleChanged := update.VehicleName.Set && !update.VehicleName.Null && update.VehicleName.Value != "" &&
 		current.VehicleName.Set && !current.VehicleName.Null && current.VehicleName.Value != update.VehicleName.Value
 	if vehicleChanged {
-		current.VehicleSOC = Field[float64]{Set: true, Null: true}
+		if !isHeating {
+			current.VehicleSOC = Field[float64]{Set: true, Null: true}
+		}
 		current.VehicleRange = Field[float64]{Set: true, Null: true}
 		current.VehicleOdometer = Field[float64]{Set: true, Null: true}
 	}
 	current.Name = mergeField(current.Name, update.Name)
 	current.Charging = mergeField(current.Charging, update.Charging)
+	current.Heating = heating
 	current.Connected = mergeField(current.Connected, update.Connected)
 	current.Power = mergeField(current.Power, update.Power)
 	current.ChargedEnergy = mergeField(current.ChargedEnergy, update.ChargedEnergy)
@@ -242,7 +248,9 @@ func mergeChargePoint(current, update ChargePointState) ChargePointState {
 	if (update.VehicleName.Set && (update.VehicleName.Null || update.VehicleName.Value == "")) ||
 		(update.Connected.Set && !update.Connected.Null && !update.Connected.Value) {
 		current.VehicleName = Field[string]{Set: true, Null: true}
-		current.VehicleSOC = Field[float64]{Set: true, Null: true}
+		if !isHeating {
+			current.VehicleSOC = Field[float64]{Set: true, Null: true}
+		}
 		current.VehicleRange = Field[float64]{Set: true, Null: true}
 		current.VehicleOdometer = Field[float64]{Set: true, Null: true}
 	}
