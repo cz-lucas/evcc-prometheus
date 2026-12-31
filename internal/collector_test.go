@@ -10,7 +10,7 @@ import (
 func TestMetricsCollectorExportsRoundedMetricsAndRemovesReplacedEntities(t *testing.T) {
 	store := NewStateStore()
 	store.Apply(StateUpdate{
-		HomePower: Field[float64]{Value: 1842.4, Set: true},
+		HomePower:  Field[float64]{Value: 1842.4, Set: true},
 		TariffGrid: Field[float64]{Value: 0.324564, Set: true}, TariffFeedIn: Field[float64]{Value: 0.08216, Set: true}, TariffCo2: Field[float64]{Value: 252.46, Set: true},
 		Batteries: map[string]BatteryState{"home": {SOC: Field[float64]{Value: 72.56, Set: true}, Power: Field[float64]{Value: -650.4, Set: true}, Energy: Field[float64]{Value: 8.765, Set: true}}}, ReplaceBattery: true,
 		PVSystems: map[string]PVState{
@@ -49,8 +49,8 @@ func TestMetricsCollectorExportsRoundedMetricsAndRemovesReplacedEntities(t *test
 		want float64
 	}{
 		"evcc_home_power_watts": {"", 1842},
-		"evcc_tariff_grid": {"", 0.32456}, "evcc_tariff_feed_in": {"", 0.08216}, "evcc_tariff_co2": {"", 252.5},
-		"evcc_battery_soc":      {"home", 72.6}, "evcc_pv_power_watts": {"roof", 1251},
+		"evcc_tariff_grid":      {"", 0.32456}, "evcc_tariff_feed_in": {"", 0.08216}, "evcc_tariff_co2": {"", 252.5},
+		"evcc_battery_soc": {"home", 72.6}, "evcc_pv_power_watts": {"roof", 1251},
 		"evcc_battery_power_watts": {"home", -650}, "evcc_battery_energy_kwh": {"home", 8.77},
 		"evcc_pv_power_watts_shed": {"shed", 350}, "evcc_pv_energy_kwh": {"roof", 2.35},
 		"evcc_consumer_power_watts": {"water", 401}, "evcc_consumer_energy_kwh": {"water", 1.24},
@@ -136,5 +136,40 @@ func TestCollectorExportsHeatingLoadpointsAsHeatpumps(t *testing.T) {
 	}
 	if _, ok := got["evcc_chargepoint_power_watts"]; ok {
 		t.Error("heating loadpoint exported as chargepoint")
+	}
+}
+
+func TestCollectorWorksWithoutOptionalDevices(t *testing.T) {
+	for name, message := range map[string]string{
+		"empty state":            ``,
+		"empty object":           `{}`,
+		"no devices":             `{"homePower":500,"battery":null,"pv":null,"consumers":null,"grid":null,"loadpoints.0":null}`,
+		"empty lists":            `{"battery":{"devices":[]},"pv":[],"consumers":[],"grid":null}`,
+		"bare loadpoint":         `{"loadpoints.0.name":"lp"}`,
+		"bare heating loadpoint": `{"loadpoints.0.chargerFeatureHeating":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := NewStateStore()
+			if message != "" {
+				update, err := NewDecoder().Decode(message)
+				if err != nil {
+					t.Fatalf("Decode(): %v", err)
+				}
+				store.Apply(update)
+			}
+			registry := prometheus.NewRegistry()
+			registry.MustRegister(NewMetricsCollector(store, "ws://localhost/ws"))
+			families, err := registry.Gather()
+			if err != nil {
+				t.Fatalf("Gather(): %v", err)
+			}
+			for _, family := range families {
+				switch family.GetName() {
+				case "evcc_connected", "evcc_home_power_watts":
+				default:
+					t.Errorf("unexpected metric %s without devices", family.GetName())
+				}
+			}
+		})
 	}
 }
