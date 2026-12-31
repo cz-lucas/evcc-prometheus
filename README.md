@@ -73,15 +73,18 @@ All metrics are gauges. Every series includes `source_id` and its entity ID labe
 | `evcc_vehicle_soc_percent` | `id` | Vehicle SoC, percent |
 | `evcc_vehicle_range_kilometers` | `id` | Vehicle range, km |
 | `evcc_vehicle_odometer_kilometers` | `id` | Vehicle odometer, km |
+| `evcc_heatpump_active` | `id`, `name` | Whether a heatpump is heating, 0 or 1 |
+| `evcc_heatpump_power_watts` | `id`, `name` | Heatpump power, W |
+| `evcc_heatpump_energy_kwh` | `id`, `name` | Heatpump energy, kWh |
+| `evcc_heatpump_temperature_celsius` | `id`, `name` | Heatpump temperature, °C |
 | `evcc_connected` | None | State of the websocket connection to evcc |
 
-Meter IDs use EVCC's stable device `name`; a missing grid meter name uses `grid`. Charge point IDs use the configured loadpoint `name`, falling back to its WebSocket index until the name arrives. Vehicle metrics use the associated charge point ID because EVCC reports vehicle values on loadpoints; the mutable vehicle name is not a label.
+Meter IDs use EVCC's stable device `name`; a missing grid meter name uses `grid`. Charge point IDs use the configured loadpoint `name`, falling back to its WebSocket index until the name arrives. Loadpoints with `chargerFeatureHeating` are exported as heatpump metrics instead of charge point metrics. Vehicle metrics use the associated charge point ID because EVCC reports vehicle values on loadpoints; the mutable vehicle name is not a label.
 > When renaming a metric you need to restart the exporter.
 
 EVCC list updates replace that entity category: entities omitted frrom the new list stop being exported, while omitted fields on retained IDs preserve their previous values. A `null` field clears only that value; a `null` entity list clears the category. Vehicle metrics clear when the loadpoint disconnects or its vehicle name is cleared. A `loadpoints.<index>: null` update removes that charge point.
 
 ## TODO / Not yet implemented
 
-- Add support for heatpumps
 - Write E2E test with real EVCC instance in demo mode (maybe)
 - Extend README (In progress)

@@ -227,6 +227,8 @@ func decodeLoadpoint(key string, raw json.RawMessage, update *StateUpdate) error
 		point.Name, err = decodeValue[string](raw)
 	case "charging":
 		point.Charging, err = decodeBoolean(raw)
+	case "chargerFeatureHeating":
+		point.Heating, err = decodeBoolean(raw)
 	case "connected":
 		point.Connected, err = decodeBoolean(raw)
 	case "chargePower":

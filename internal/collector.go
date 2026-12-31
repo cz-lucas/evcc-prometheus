@@ -16,6 +16,7 @@ type metricDescriptors struct {
 	gridPower, gridEnergy, gridCurrent                                                                   *prometheus.Desc
 	chargePointCharging, chargePointConnected, chargePointPower, chargePointEnergy                       *prometheus.Desc
 	vehicleSOC, vehicleRange, vehicleOdometer                                                            *prometheus.Desc
+	heatpumpActive, heatpumpPower, heatpumpEnergy, heatpumpTemperature *prometheus.Desc
 	evccConnected                                                                                        *prometheus.Desc
 }
 
@@ -48,6 +49,10 @@ func NewMetricsCollector(state StateReader, evccURL string) *MetricsCollector {
 		vehicleSOC:           entity("evcc_vehicle_soc_percent", "Vehicle state of charge in percent, associated with a loadpoint.", "id", "name"),
 		vehicleRange:         entity("evcc_vehicle_range_kilometers", "Vehicle range in kilometers, associated with a loadpoint.", "id", "name"),
 		vehicleOdometer:      entity("evcc_vehicle_odometer_kilometers", "Vehicle odometer in kilometers, associated with a loadpoint.", "id", "name"),
+		heatpumpActive:       entity("evcc_heatpump_active", "Whether a heatpump is heating, as 0 or 1.", "id", "name"),
+		heatpumpPower:        entity("evcc_heatpump_power_watts", "Heatpump power in watts.", "id", "name"),
+		heatpumpEnergy:       entity("evcc_heatpump_energy_kwh", "Energy consumed by a heatpump in kilowatt-hours.", "id", "name"),
+		heatpumpTemperature:  entity("evcc_heatpump_temperature_celsius", "Heatpump temperature in degrees Celsius.", "id", "name"),
 		evccConnected:        prometheus.NewDesc("evcc_connected", "Whether the EVCC is connected, as 0 or 1.", []string{"url"}, nil),
 	}}
 }
@@ -97,6 +102,14 @@ func (c *MetricsCollector) Collect(ch chan<- prometheus.Metric) {
 			entityID = point.Name.Value
 		}
 		name := fieldString(point.Name)
+		// EVCC models heatpumps as heating loadpoints; they report temperature in the vehicle SoC field.
+		if point.Heating.Set && !point.Heating.Null && point.Heating.Value {
+			collectBool(ch, c.descriptors.heatpumpActive, point.Charging, entityID, name)
+			collectFloat(ch, c.descriptors.heatpumpPower, point.Power, 0, entityID, name)
+			collectFloat(ch, c.descriptors.heatpumpEnergy, point.ChargedEnergy, 2, entityID, name)
+			collectFloat(ch, c.descriptors.heatpumpTemperature, point.VehicleSOC, 1, entityID, name)
+			continue
+		}
 		collectBool(ch, c.descriptors.chargePointCharging, point.Charging, entityID, name)
 		collectBool(ch, c.descriptors.chargePointConnected, point.Connected, entityID, name)
 		collectFloat(ch, c.descriptors.chargePointPower, point.Power, 0, entityID, name)
@@ -110,7 +123,7 @@ func (c *MetricsCollector) Collect(ch chan<- prometheus.Metric) {
 // descriptorList returns all descriptors owned by this collector.
 func (c *MetricsCollector) descriptorList() []*prometheus.Desc {
 	d := c.descriptors
-	return []*prometheus.Desc{d.homePower, d.tariffGrid, d.tariffFeedIn, d.tariffCo2, d.batterySOC, d.batteryPower, d.batteryEnergy, d.pvPower, d.pvEnergy, d.consumerPower, d.consumerEnergy, d.gridPower, d.gridEnergy, d.gridCurrent, d.chargePointCharging, d.chargePointConnected, d.chargePointPower, d.chargePointEnergy, d.vehicleSOC, d.vehicleRange, d.vehicleOdometer, d.evccConnected}
+	return []*prometheus.Desc{d.homePower, d.tariffGrid, d.tariffFeedIn, d.tariffCo2, d.batterySOC, d.batteryPower, d.batteryEnergy, d.pvPower, d.pvEnergy, d.consumerPower, d.consumerEnergy, d.gridPower, d.gridEnergy, d.gridCurrent, d.chargePointCharging, d.chargePointConnected, d.chargePointPower, d.chargePointEnergy, d.vehicleSOC, d.vehicleRange, d.vehicleOdometer, d.heatpumpActive, d.heatpumpPower, d.heatpumpEnergy, d.heatpumpTemperature, d.evccConnected}
 }
 
 // collectFloat emits a gauge when its field is present and non-null.

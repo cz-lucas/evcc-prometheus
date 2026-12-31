@@ -33,6 +33,7 @@ type GridState struct {
 type ChargePointState struct {
 	Name            Field[string]
 	Charging        Field[bool]
+	Heating         Field[bool]
 	Connected       Field[bool]
 	Power           Field[float64]
 	ChargedEnergy   Field[float64]
@@ -232,6 +233,7 @@ func mergeChargePoint(current, update ChargePointState) ChargePointState {
 	}
 	current.Name = mergeField(current.Name, update.Name)
 	current.Charging = mergeField(current.Charging, update.Charging)
+	current.Heating = mergeField(current.Heating, update.Heating)
 	current.Connected = mergeField(current.Connected, update.Connected)
 	current.Power = mergeField(current.Power, update.Power)
 	current.ChargedEnergy = mergeField(current.ChargedEnergy, update.ChargedEnergy)

@@ -109,3 +109,32 @@ func TestMetricsCollectorExportsEVCCReadiness(t *testing.T) {
 	found:
 	}
 }
+
+func TestCollectorExportsHeatingLoadpointsAsHeatpumps(t *testing.T) {
+	store := NewStateStore()
+	decoded, err := NewDecoder().Decode(`{"loadpoints.1.name":"hp","loadpoints.1.chargerFeatureHeating":true,"loadpoints.1.charging":true,"loadpoints.1.chargePower":1500.4,"loadpoints.1.chargedEnergy":2.345,"loadpoints.1.vehicleSoc":45.26}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.Apply(decoded)
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(NewMetricsCollector(store, "ws://localhost/ws"))
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, family := range families {
+		got[family.GetName()] = family.GetMetric()[0].GetGauge().GetValue()
+	}
+	for name, want := range map[string]float64{
+		"evcc_heatpump_active": 1, "evcc_heatpump_power_watts": 1500, "evcc_heatpump_energy_kwh": 2.35, "evcc_heatpump_temperature_celsius": 45.3,
+	} {
+		if got[name] != want {
+			t.Errorf("%s = %v, want %v", name, got[name], want)
+		}
+	}
+	if _, ok := got["evcc_chargepoint_power_watts"]; ok {
+		t.Error("heating loadpoint exported as chargepoint")
+	}
+}
