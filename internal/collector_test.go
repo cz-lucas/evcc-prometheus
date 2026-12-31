@@ -139,6 +139,48 @@ func TestCollectorExportsHeatingLoadpointsAsHeatpumps(t *testing.T) {
 	}
 }
 
+func TestHeatpumpTemperatureSurvivesVehicleCleanup(t *testing.T) {
+	decoder, store := NewDecoder(), NewStateStore()
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(NewMetricsCollector(store, "ws://localhost/ws"))
+
+	for _, test := range []struct {
+		message string
+		want    float64
+		present bool
+	}{
+		{`{"loadpoints.1.name":"hp","loadpoints.1.chargerFeatureHeating":true,"loadpoints.1.vehicleName":"","loadpoints.1.vehicleSoc":45.26}`, 45.3, true},
+		{`{"loadpoints.1.vehicleName":null}`, 45.3, true},
+		{`{"loadpoints.1.connected":false}`, 45.3, true},
+		{`{"loadpoints.1.vehicleName":"first"}`, 45.3, true},
+		{`{"loadpoints.1.vehicleName":"second"}`, 45.3, true},
+		{`{"loadpoints.1.connected":false,"loadpoints.1.vehicleSoc":46.14}`, 46.1, true},
+		{`{"loadpoints.1.vehicleSoc":null}`, 0, false},
+	} {
+		update, err := decoder.Decode(test.message)
+		if err != nil {
+			t.Fatalf("Decode(%s): %v", test.message, err)
+		}
+		store.Apply(update)
+		families, err := registry.Gather()
+		if err != nil {
+			t.Fatalf("Gather(): %v", err)
+		}
+		found := false
+		for _, family := range families {
+			if family.GetName() == "evcc_heatpump_temperature_celsius" {
+				found = true
+				if got := family.GetMetric()[0].GetGauge().GetValue(); got != test.want {
+					t.Errorf("after %s: temperature = %v, want %v", test.message, got, test.want)
+				}
+			}
+		}
+		if found != test.present {
+			t.Errorf("after %s: temperature present = %t, want %t", test.message, found, test.present)
+		}
+	}
+}
+
 func TestCollectorWorksWithoutOptionalDevices(t *testing.T) {
 	for name, message := range map[string]string{
 		"empty state":            ``,

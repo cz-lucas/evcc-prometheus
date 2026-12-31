@@ -28,3 +28,24 @@ func TestStateStoreSnapshotDetachmentAndConcurrentAccess(t *testing.T) {
 	}
 	wait.Wait()
 }
+
+func TestMergeChargePointHeatingClassificationControlsSOCCleanup(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		current     ChargePointState
+		update      ChargePointState
+		wantCleared bool
+	}{
+		{"heating enabled in update", ChargePointState{}, ChargePointState{Heating: Field[bool]{Set: true, Value: true}, VehicleName: Field[string]{Set: true}, VehicleSOC: Field[float64]{Set: true, Value: 45}}, false},
+		{"heating disabled in update", ChargePointState{Heating: Field[bool]{Set: true, Value: true}, VehicleSOC: Field[float64]{Set: true, Value: 45}}, ChargePointState{Heating: Field[bool]{Set: true}, Connected: Field[bool]{Set: true}}, true},
+		{"heating cleared in update", ChargePointState{Heating: Field[bool]{Set: true, Value: true}, VehicleSOC: Field[float64]{Set: true, Value: 45}}, ChargePointState{Heating: Field[bool]{Set: true, Null: true}, Connected: Field[bool]{Set: true}}, true},
+		{"ordinary loadpoint", ChargePointState{VehicleSOC: Field[float64]{Set: true, Value: 45}}, ChargePointState{VehicleName: Field[string]{Set: true, Null: true}}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := mergeChargePoint(test.current, test.update).VehicleSOC
+			if !got.Set || got.Null != test.wantCleared || (!test.wantCleared && got.Value != 45) {
+				t.Errorf("vehicle SOC = %#v, want cleared = %t", got, test.wantCleared)
+			}
+		})
+	}
+}
